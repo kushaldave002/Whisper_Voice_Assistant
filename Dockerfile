@@ -11,7 +11,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app.py evaluate.py index.html ./
+COPY app.py evaluate.py ./
+COPY voice_ui/ ./voice_ui/
 
 EXPOSE 8000
 

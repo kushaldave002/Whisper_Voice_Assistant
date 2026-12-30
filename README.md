@@ -27,7 +27,7 @@ It is infrastructure for local voice apps, not a chatbot product:
 | File | Purpose |
 |---|---|
 | `app.py` | FastAPI server: `POST /talk` (audio in, spoken reply out), `POST /transcribe`, `GET /health`, browser UI at `/` |
-| `index.html` | Minimal browser client: record from the mic, send to `/talk`, play the reply |
+| `voice_ui/index.html` | Minimal browser client: record from the mic, send to `/talk`, play the reply |
 | `evaluate.py` | Benchmarks Whisper `tiny` / `base` / `small` on LibriSpeech: WER, latency, real-time factor, peak GPU memory, FP16 vs FP32 |
 | `results.md` | Output of `evaluate.py` on a GPU |
 | `Dockerfile` | CPU image with ffmpeg and espeak-ng. Use the host or Colab path below for CUDA. |
@@ -38,7 +38,7 @@ It is infrastructure for local voice apps, not a chatbot product:
 - **FP16 inference.** On CUDA, Whisper decodes in half precision and the LLM weights are cast to `float16`, cutting memory traffic and using tensor cores. `evaluate.py` measures FP16 against FP32 on the same model.
 - **Warm model loading.** All models are loaded onto the GPU once at startup (FastAPI `lifespan`) and run once on dummy input, so no request pays model-load or CUDA kernel-initialization cost. `evaluate.py` reports the load time this avoids per request.
 - **Accurate GPU timing.** Latency measurements call `torch.cuda.synchronize()` before stopping the clock, because CUDA kernels run asynchronously.
-- **Model-size trade-off.** The Whisper size is a single env var (`WHISPER_MODEL`), chosen from the WER vs latency table below.
+- **Model-size trade-off.** The Whisper size is a single env var (`WHISPER_MODEL`), which you can tune using the benchmark below.
 
 ## Install
 
@@ -107,13 +107,21 @@ The image installs ffmpeg and espeak-ng and serves the same app. It does not inc
 
 ## Results
 
-Whisper on LibriSpeech test clips, measured with `python evaluate.py`. See [`results.md`](results.md) for the table from the latest GPU run: word error rate, mean latency per clip, real-time factor, peak GPU memory and load time for each model size in FP16 and FP32.
+Whisper on LibriSpeech test clips, measured with `python evaluate.py`. The script generates a local `results.md` containing: word error rate, mean latency per clip, real-time factor, peak GPU memory and load time for each model size in FP16 and FP32.
 
 ## Limitations
 
 - Requests are handled one at a time on a single GPU. Serving many users would need a worker queue with request batching.
 - Each `/talk` call is a single turn; conversation history is not kept between requests.
 - English only (`language="en"`, Kokoro American English voice).
+
+## Checking a package change
+
+Run `python tests/check_wheel.py` from the repository root with Python 3.10–3.12,
+pip, setuptools (61+) and wheel installed. This builds and installs the wheel in
+a temporary directory and checks the browser page without downloading models.
+For UI changes, also start the server and try a short recording in the browser.
+Include your Python version and test results in the pull request.
 
 ## License
 

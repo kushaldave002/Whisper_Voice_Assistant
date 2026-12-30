@@ -36,3 +36,8 @@ Repository = "https://github.com/kushaldave002/Whisper_Voice_Assistant"
 
 [tool.setuptools]
 py-modules = ["app", "evaluate"]
+
+packages = ["voice_ui"]
+
+[tool.setuptools.package-data]
+voice_ui = ["index.html"]

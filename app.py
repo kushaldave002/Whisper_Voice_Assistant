@@ -18,6 +18,8 @@ from fastapi.responses import FileResponse, Response
 from kokoro import KPipeline
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
+from voice_ui import INDEX
+
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 FP16 = DEVICE == "cuda"  # half precision only pays off (and is only supported by Whisper) on GPU
 WHISPER_MODEL = os.getenv("WHISPER_MODEL", "base")
@@ -115,4 +117,4 @@ def health():
 
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
+    return FileResponse(INDEX)
