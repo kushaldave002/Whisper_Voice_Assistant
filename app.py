@@ -1,10 +1,11 @@
 """Self-hosted voice assistant: Whisper speech-to-text -> local LLM -> Kokoro text-to-speech, served with FastAPI.
 
-Run:  uvicorn app:app --host 0.0.0.0 --port 8000
+Run:  uvicorn app:app --host 127.0.0.1 --port 8000
 """
 import io
 import os
 import tempfile
+from pathlib import Path
 import time
 from contextlib import asynccontextmanager
 from urllib.parse import quote
@@ -13,10 +14,12 @@ import numpy as np
 import soundfile as sf
 import torch
 import whisper
-from fastapi import FastAPI, File, UploadFile
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 from kokoro import KPipeline
 from transformers import AutoModelForCausalLM, AutoTokenizer
+
+from voice_ui import INDEX
 
 DEVICE = "cuda" if torch.cuda.is_available() else "cpu"
 FP16 = DEVICE == "cuda"  # half precision only pays off (and is only supported by Whisper) on GPU
@@ -70,11 +73,29 @@ def speak(text: str) -> bytes:
     return buf.getvalue()
 
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+
+
 async def load_upload(audio: UploadFile) -> np.ndarray:
-    with tempfile.NamedTemporaryFile(suffix=os.path.splitext(audio.filename or "")[1]) as f:
-        f.write(await audio.read())
-        f.flush()
-        return whisper.load_audio(f.name)  # ffmpeg: any format (wav/mp3/webm) -> 16 kHz mono float32
+    # Close the file before ffmpeg opens it, including on Windows.
+    with tempfile.TemporaryDirectory() as directory:
+        path = Path(directory) / "audio"
+        size = 0
+        with path.open("wb") as output:
+            while chunk := await audio.read(64 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Audio exceeds 10 MiB.")
+                output.write(chunk)
+        if not size:
+            raise HTTPException(400, "Empty audio file.")
+        try:
+            pcm = whisper.load_audio(str(path))
+        except RuntimeError as exc:
+            raise HTTPException(400, "Could not decode audio.") from exc
+        if not len(pcm):
+            raise HTTPException(400, "No audio samples.")
+        return pcm
 
 
 def ms(t0: float, t1: float) -> str:
@@ -115,4 +136,4 @@ def health():
 
 @app.get("/")
 def index():
-    return FileResponse(os.path.join(os.path.dirname(__file__), "index.html"))
+    return FileResponse(INDEX)
