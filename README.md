@@ -7,7 +7,7 @@ microphone ──► Whisper (speech-to-text) ──► Qwen2.5-0.5B-Instruct (r
                 PyTorch, CUDA, FP16           PyTorch, CUDA, FP16                PyTorch, CUDA
 ```
 
-All three models are open source PyTorch models served behind one FastAPI app. No audio or text leaves the machine.
+All three models are open source PyTorch models served behind one FastAPI app. Audio goes to the server you run. For local-only processing, run the server on the same computer as your browser. Model downloads require network access on first use.
 
 Licensed under the [MIT License](LICENSE).
 
@@ -82,7 +82,7 @@ Built for Linux + CUDA; on macOS the espeak-ng library bundled with Kokoro fails
 
 ```bash
 pip install -r requirements.txt
-uvicorn app:app --host 0.0.0.0 --port 8000
+uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
 Open http://localhost:8000, or call the API directly:
@@ -100,14 +100,22 @@ Configuration (env vars): `WHISPER_MODEL` (default `base`), `LLM_MODEL` (default
 
 ```bash
 docker build -t whisper-voice-assistant .
-docker run --rm -p 8000:8000 whisper-voice-assistant
+docker run --rm -p 127.0.0.1:8000:8000 whisper-voice-assistant
 ```
 
 The image installs ffmpeg and espeak-ng and serves the same app. It does not include CUDA. For GPU latency, run on the host or in Colab as above.
 
 ## Results
 
-Whisper on LibriSpeech test clips, measured with `python evaluate.py`. The script generates a local `results.md` containing: word error rate, mean latency per clip, real-time factor, peak GPU memory and load time for each model size in FP16 and FP32.
+Whisper on LibriSpeech test clips, measured with `python evaluate.py`. The script generates a local `results.md` containing word error rate, mean latency per clip, real-time factor, peak GPU memory and load time for each model size in FP16 and FP32.
+
+## Upload behavior
+
+Send a multipart field named `audio` to either POST route. Empty or undecodable
+audio returns HTTP 400, files above 10 MiB return 413, and a missing field returns
+422. The limit applies to the uploaded file before decoding. It does not bound
+decoded duration or the multipart data buffered by the server. Use short clips.
+Keep the service on localhost because it has no authentication.
 
 ## Limitations
 
@@ -126,3 +134,5 @@ Include your Python version and test results in the pull request.
 ## License
 
 [MIT](LICENSE).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the CPU-only test suite and bug reporting guide.
