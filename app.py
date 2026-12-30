@@ -11,13 +11,11 @@ from contextlib import asynccontextmanager
 from urllib.parse import quote
 
 import numpy as np
-import soundfile as sf
 import torch
 import whisper
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
-from kokoro import KPipeline
-from transformers import AutoModelForCausalLM, AutoTokenizer
+TRANSCRIBE_ONLY = os.getenv("TRANSCRIBE_ONLY") == "1"
 
 from voice_ui import INDEX
 
@@ -36,6 +34,16 @@ async def lifespan(app):
     # input, so requests never pay model-load or CUDA kernel-initialization cost.
     t = time.perf_counter()
     M["stt"] = whisper.load_model(WHISPER_MODEL, device=DEVICE)
+    if TRANSCRIBE_ONLY:
+        try:
+            transcribe(np.zeros(16000, dtype=np.float32))
+            yield
+        finally:
+            M.clear()
+        return
+
+    from kokoro import KPipeline
+    from transformers import AutoModelForCausalLM, AutoTokenizer
     M["tok"] = AutoTokenizer.from_pretrained(LLM_MODEL)
     M["llm"] = AutoModelForCausalLM.from_pretrained(LLM_MODEL).to(
         DEVICE, torch.float16 if FP16 else torch.float32).eval()
@@ -67,6 +75,7 @@ def reply(text: str) -> str:
 
 
 def speak(text: str) -> bytes:
+    import soundfile as sf
     audio = torch.cat([a for _, _, a in M["tts"](text, voice=VOICE) if a is not None])
     buf = io.BytesIO()
     sf.write(buf, audio.cpu().numpy(), 24000, format="WAV")  # Kokoro outputs 24 kHz
@@ -114,6 +123,8 @@ async def transcribe_endpoint(audio: UploadFile = File(...)):
 
 @app.post("/talk")
 async def talk(audio: UploadFile = File(...)):
+    if TRANSCRIBE_ONLY:
+        raise HTTPException(503, "Voice replies disabled in transcription-only mode.")
     pcm = await load_upload(audio)
     t0 = time.perf_counter()
     text = transcribe(pcm)
@@ -131,7 +142,7 @@ async def talk(audio: UploadFile = File(...)):
 
 @app.get("/health")
 def health():
-    return {"device": DEVICE, "fp16": FP16, "whisper": WHISPER_MODEL, "llm": LLM_MODEL, "ready": bool(M)}
+    return {"device": DEVICE, "fp16": FP16, "whisper": WHISPER_MODEL, "llm": None if TRANSCRIBE_ONLY else LLM_MODEL, "transcribe_only": TRANSCRIBE_ONLY, "ready": bool(M)}
 
 
 @app.get("/")

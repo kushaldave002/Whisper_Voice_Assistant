@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "whisper-voice-assistant"
-version = "0.1.0"
+version = "0.2.0"
 description = "Self-hosted voice assistant: Whisper speech-to-text, a local LLM, and Kokoro text-to-speech behind one FastAPI app."
 readme = "README.md"
 requires-python = ">=3.10,<3.13"

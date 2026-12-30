@@ -10,12 +10,20 @@
   small { color: #666; }
 </style>
 <h1>Whisper Voice Assistant</h1>
-<p>Click to start talking, click again to send. Speech-to-text, the reply and text-to-speech all run on the server (CPU or GPU).</p>
+<p id="hint">Click to start talking, click again to send. Speech-to-text, the reply and text-to-speech all run on the server (CPU or GPU).</p>
 <button id="rec">Start talking</button>
 <div id="log"></div>
 <script>
 const btn = document.getElementById('rec'), log = document.getElementById('log');
 let rec = null;
+let only = false;
+btn.disabled = true;
+fetch('health').then(r => r.json()).then(info => {
+  only = info.transcribe_only;
+  if (only) document.getElementById('hint').textContent =
+    'Transcription only. Start recording, then stop to see your words.';
+}).catch(() => line('Error:', 'Could not read server mode. Reload to retry.'))
+  .finally(() => { btn.disabled = false; });
 
 function line(label, text) {
   const p = document.createElement('p');
@@ -27,9 +35,18 @@ function line(label, text) {
 
 btn.onclick = async () => {
   if (rec) { rec.stop(); return; }
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  btn.disabled = true;
+  let stream;
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream);
+  } catch (error) {
+    stream?.getTracks().forEach(track => track.stop());
+    line('Microphone:', error.message);
+    btn.disabled = false;
+    return;
+  }
   const chunks = [];
-  rec = new MediaRecorder(stream);
   rec.ondataavailable = e => chunks.push(e.data);
   rec.onstop = async () => {
     stream.getTracks().forEach(t => t.stop());
@@ -40,8 +57,14 @@ btn.onclick = async () => {
     const form = new FormData();
     form.append('audio', new Blob(chunks, { type }), 'speech.webm');
     try {
-      const r = await fetch('talk', { method: 'POST', body: form });
+      const r = await fetch(only ? 'transcribe' : 'talk', { method: 'POST', body: form });
       if (!r.ok) throw new Error(`${r.status} ${await r.text()}`);
+      if (only) {
+        const result = await r.json();
+        line('Transcript:', result.text || '(no speech detected)');
+        line('Transcription (ms):', String(result.stt_ms));
+        return;
+      }
       const h = k => decodeURIComponent(r.headers.get(k) || '');
       line('Latency (ms):', h('X-Latency-Ms'));
       line('Assistant:', h('X-Reply'));
@@ -49,11 +72,13 @@ btn.onclick = async () => {
       new Audio(URL.createObjectURL(await r.blob())).play();
     } catch (e) {
       line('Error:', e.message);
+    } finally {
+      btn.textContent = 'Start talking';
+      btn.disabled = false;
     }
-    btn.textContent = 'Start talking';
-    btn.disabled = false;
   };
   rec.start();
+  btn.disabled = false;
   btn.textContent = 'Stop and send';
 };
 </script>

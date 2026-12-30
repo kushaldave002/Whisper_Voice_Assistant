@@ -22,3 +22,22 @@ jobs:
       - run: python -m pip install -r requirements-test.txt
       - run: python -m unittest discover -s tests -v
       - run: python tests/check_wheel.py
+  speech:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build CPU transcription image
+        run: docker build --target transcription -t whisper-test .
+      - name: Transcribe synthetic speech through the local HTTP API
+        run: |
+          docker run -d --name speech -p 127.0.0.1:8000:8000 whisper-test
+          trap 'docker logs speech; docker rm -f speech' EXIT
+          docker exec speech espeak-ng -s 140 -w /tmp/test.wav "The quick brown fox jumps over the lazy dog."
+          docker cp speech:/tmp/test.wav test.wav
+          curl -fsS --retry 60 --retry-delay 3 --retry-connrefused http://127.0.0.1:8000/health
+          curl -fsS -F audio=@test.wav http://127.0.0.1:8000/transcribe > result.json
+          cat result.json
+          python -c 'import json; r=json.load(open("result.json")); assert r["text"].strip() and r["stt_ms"] >= 0'
