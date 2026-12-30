@@ -72,6 +72,15 @@ It is infrastructure for local voice apps, not a chatbot product:
 
 ## Install
 
+For the [published Python package](https://pypi.org/project/whisper-voice-assistant/0.2.0/), use a fresh Python 3.10–3.12 virtual environment with ffmpeg and espeak-ng installed on the host.
+
+```bash
+python -m pip install whisper-voice-assistant==0.2.0
+python -m uvicorn app:app --host 127.0.0.1 --port 8000
+```
+
+Open [localhost:8000](http://localhost:8000) after the models load. For development from a source checkout, use the following instead.
+
 ```bash
 pip install -r requirements.txt
 # or, to install the project itself:
