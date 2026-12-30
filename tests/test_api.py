@@ -79,3 +79,19 @@ class Routes(unittest.TestCase):
             self.assertEqual(self.upload(b"x", "/talk").status_code, 200)
         reply.assert_not_called()
         speak.assert_called_once_with("Sorry, I didn't catch that.")
+
+    def test_transcription_only_lifecycle(self):
+        with patch.object(api, "TRANSCRIBE_ONLY", True), patch.object(
+            api.whisper, "load_model"
+        ) as load, patch.object(api, "transcribe", return_value="hello"):
+            with TestClient(api.app) as client:
+                load.assert_called_once_with(api.WHISPER_MODEL, device=api.DEVICE)
+                self.assertEqual(set(api.M), {"stt"})
+                status = client.get("/health").json()
+                self.assertTrue(status["transcribe_only"])
+                self.assertTrue(status["ready"])
+                self.assertIsNone(status["llm"])
+                self.assertEqual(self.upload(b"x", "/talk").status_code, 503)
+                self.decoder.assert_not_called()
+                self.assertEqual(self.upload(b"x").json()["text"], "hello")
+            self.assertEqual(api.M, {})

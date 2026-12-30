@@ -1,10 +1,40 @@
 # Whisper Voice Assistant
 
-A self-hosted voice conversation pipeline that runs entirely on your own machine, as an alternative to hosted audio APIs:
+[![Python and speech checks](https://github.com/kushaldave002/Whisper_Voice_Assistant/actions/workflows/checks.yml/badge.svg)](https://github.com/kushaldave002/Whisper_Voice_Assistant/actions/workflows/checks.yml)
+
+Transcribe an English recording locally or get a spoken reply. Use the browser
+microphone or send a file to the FastAPI server.
+
+## Try transcription on a CPU
+
+With Docker running, use the following commands in a terminal.
+
+```bash
+git clone https://github.com/kushaldave002/Whisper_Voice_Assistant.git
+cd Whisper_Voice_Assistant
+docker build --target transcription -t whisper-stt .
+docker run --rm -p 127.0.0.1:8000:8000 -v whisper-cache:/root/.cache whisper-stt
+```
+
+The first launch downloads Whisper `tiny.en`. Wait for startup to finish, open
+[localhost:8000](http://localhost:8000), allow microphone access, record a
+short sentence and stop. The page shows the transcript and processing time.
+To use a file instead, run this from a second terminal with your own WAV file.
+
+```bash
+curl -fsS -F audio=@question.wav http://localhost:8000/transcribe
+```
+
+The JSON response contains `text` and `stt_ms`. In this mode
+`GET /health` reports `transcribe_only: true` and `POST /talk` returns 503.
+For spoken replies, stop this container and use the default Docker build below.
+See the [changelog](CHANGELOG.md) and [contribution guide](CONTRIBUTING.md).
+
+## Full assistant
 
 ```
 microphone ──► Whisper (speech-to-text) ──► Qwen2.5-0.5B-Instruct (reply) ──► Kokoro-82M (text-to-speech) ──► speaker
-                PyTorch, CUDA, FP16           PyTorch, CUDA, FP16                PyTorch, CUDA
+                PyTorch, CPU/CUDA             PyTorch, CPU/CUDA                  PyTorch, CPU/CUDA
 ```
 
 All three models are open source PyTorch models served behind one FastAPI app. Audio goes to the server you run. For local-only processing, run the server on the same computer as your browser. Model downloads require network access on first use.
